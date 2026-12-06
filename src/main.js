@@ -30,6 +30,7 @@ const HELD_GAP = 40;
 const TRAY_SPACE = 197;
 const FRAME_WIDTH = WORLD_WIDTH / 0.75;
 const SCENE_HEIGHT = FRAME_WIDTH * 1.5;
+const ART_ASPECT = 1.5;
 const PATIO_DEPTH = SCENE_HEIGHT * 0.09;
 const SKY_BOTTOM = SCENE_HEIGHT * 0.8;
 const SCENE_RISE = SCENE_HEIGHT * 0.56;
@@ -461,7 +462,7 @@ new ResizeObserver(() => {
   if (phase !== 'reset') updateView();
 }).observe(game);
 
-stage.style.setProperty('--art-width', `${FRAME_WIDTH}px`);
+stage.style.setProperty('--art-width', `${SCENE_HEIGHT * ART_ASPECT}px`);
 stage.style.setProperty('--scene-height', `${SCENE_HEIGHT}px`);
 stage.style.setProperty('--patio-depth', `${PATIO_DEPTH}px`);
 stage.style.setProperty('--sky-bottom', `${SKY_BOTTOM}px`);

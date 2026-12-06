@@ -122,19 +122,24 @@ button:disabled { cursor: default; }
   bottom: calc(var(--sky-bottom) + var(--scene-rise) * var(--tier));
   height: var(--scene-height);
   background: var(--scene-art) center / contain no-repeat;
-  mask-image: linear-gradient(to top, #000 56%, transparent);
+  mask-image: linear-gradient(to top, #000 63%, #000d 79%, #0006 93%, transparent);
 }
 
 .garden {
   bottom: 0;
-  --scene-art: url('/art/garden.webp');
+  --scene-art: url('/art/garden-wide.webp');
   mask-image: linear-gradient(to top, #000 80%, transparent);
 }
 
-.sky { --tier: 0; --scene-art: url('/art/sky.webp'); }
-.moon { --tier: 1; --scene-art: url('/art/moon.webp'); }
-.planets { --tier: 2; --scene-art: url('/art/planets.webp'); }
-.galaxies { --tier: 3; --scene-art: url('/art/galaxies.webp'); mask-image: linear-gradient(to top, #000 94%, transparent); }
+.sky { --tier: 0; --scene-art: url('/art/sky-wide.webp'); }
+.moon { --tier: 1; --scene-art: url('/art/moon-wide.webp'); }
+.planets { --tier: 2; --scene-art: url('/art/planets-wide.webp'); }
+
+.galaxies {
+  --tier: 3;
+  --scene-art: url('/art/galaxies-wide.webp');
+  mask-image: linear-gradient(to top, #000 94%, transparent);
+}
 
 .stack-blocks { position: absolute; inset: 0; }
 

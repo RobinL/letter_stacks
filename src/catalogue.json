@@ -1,0 +1,382 @@
+{
+  "a": [
+    "aardvark",
+    "accordion",
+    "acorn",
+    "alligator",
+    "anchor",
+    "ant",
+    "anteater",
+    "apple",
+    "arrow",
+    "astronaut"
+  ],
+  "ai": [
+    "aim",
+    "paint",
+    "rain",
+    "snail",
+    "train"
+  ],
+  "ar": [
+    "arch",
+    "arm",
+    "armchair",
+    "armour",
+    "artist"
+  ],
+  "b": [
+    "bananas",
+    "bat",
+    "beachball",
+    "bear",
+    "bee",
+    "bird",
+    "boat",
+    "books",
+    "bus",
+    "butterfly"
+  ],
+  "c": [
+    "cake",
+    "capybara",
+    "car",
+    "castle",
+    "cat",
+    "clock",
+    "coat",
+    "cow",
+    "crayon",
+    "cup"
+  ],
+  "ch": [
+    "cherries",
+    "chick",
+    "chimp",
+    "chips",
+    "chocolate"
+  ],
+  "d": [
+    "dog",
+    "doll",
+    "dolphin",
+    "donkey",
+    "door",
+    "dragon",
+    "dress",
+    "drum",
+    "duck"
+  ],
+  "e": [
+    "eagle",
+    "ear",
+    "earth",
+    "easel",
+    "egg",
+    "elephant",
+    "envelope",
+    "eraser"
+  ],
+  "ear": [
+    "beard",
+    "ear",
+    "earmuffs",
+    "earphones",
+    "earring",
+    "earwig",
+    "fear",
+    "gear",
+    "tear",
+    "year"
+  ],
+  "ee": [
+    "bee",
+    "eel",
+    "feet",
+    "seed",
+    "tree"
+  ],
+  "f": [
+    "feather",
+    "fence",
+    "fish",
+    "flower",
+    "foot",
+    "fork",
+    "fox",
+    "frog"
+  ],
+  "g": [
+    "garden",
+    "ghost",
+    "gloves",
+    "goat",
+    "goldfish",
+    "grapes",
+    "guitar"
+  ],
+  "h": [
+    "hammer",
+    "hand",
+    "hat",
+    "heart",
+    "hedgehog",
+    "helicopter",
+    "hippopotamus",
+    "horse",
+    "hotdog",
+    "house"
+  ],
+  "i": [
+    "igloo",
+    "iguana",
+    "ill",
+    "inkpot",
+    "instrument",
+    "invitation"
+  ],
+  "igh": [
+    "knight",
+    "light",
+    "lighthouse",
+    "night",
+    "nightdress"
+  ],
+  "j": [
+    "jaguar",
+    "jar",
+    "jean_jacket",
+    "jelly",
+    "jellyfish",
+    "jigsaw",
+    "juggler",
+    "juice"
+  ],
+  "k": [
+    "kangaroo",
+    "karate",
+    "key",
+    "kite",
+    "kiwi",
+    "koala"
+  ],
+  "l": [
+    "ladybug",
+    "lamp",
+    "lemon",
+    "lemur",
+    "lettuce",
+    "library",
+    "llama",
+    "lynx"
+  ],
+  "m": [
+    "map",
+    "meercat",
+    "milk_carton",
+    "mitten",
+    "mole",
+    "monkey",
+    "moon",
+    "mountain",
+    "mouse",
+    "muffin",
+    "mushroom"
+  ],
+  "n": [
+    "nail",
+    "needle",
+    "nest",
+    "net",
+    "newt",
+    "night",
+    "nose",
+    "nurse",
+    "nuts"
+  ],
+  "ng": [
+    "gong",
+    "king",
+    "ring",
+    "swing",
+    "wing"
+  ],
+  "o": [
+    "octopus",
+    "office",
+    "olive",
+    "opera",
+    "orange",
+    "orangutan",
+    "ostrich",
+    "otter",
+    "ox"
+  ],
+  "oa": [
+    "boat",
+    "goat",
+    "oak",
+    "oats",
+    "toast"
+  ],
+  "oi": [
+    "coin",
+    "oil",
+    "oink",
+    "ointment",
+    "soil"
+  ],
+  "oo": [
+    "balloon",
+    "boot",
+    "moon",
+    "ooze",
+    "spoon"
+  ],
+  "or": [
+    "orb",
+    "orca",
+    "orchard",
+    "orchid",
+    "organ"
+  ],
+  "ow": [
+    "clown",
+    "cow",
+    "crown",
+    "flower",
+    "owl"
+  ],
+  "p": [
+    "panda",
+    "pen",
+    "pencil",
+    "penguin",
+    "pig",
+    "pineapple",
+    "pirate",
+    "pizza",
+    "pumpkin"
+  ],
+  "q": [
+    "quail",
+    "queen",
+    "question",
+    "quill",
+    "quilt",
+    "quince",
+    "quiver",
+    "quokka"
+  ],
+  "r": [
+    "rabbit",
+    "radishes",
+    "rainbow",
+    "rat",
+    "ray",
+    "red_panda",
+    "ring",
+    "robin",
+    "robot",
+    "rocket",
+    "rose",
+    "ruler"
+  ],
+  "s": [
+    "sailboat",
+    "scorpion",
+    "sheep",
+    "sloth",
+    "snail",
+    "snake",
+    "snowman",
+    "socks",
+    "spider",
+    "star",
+    "stick_bug",
+    "strawberry",
+    "sun"
+  ],
+  "sh": [
+    "shark",
+    "shell",
+    "ship",
+    "shirt",
+    "shop"
+  ],
+  "t": [
+    "table",
+    "teapot",
+    "tiger",
+    "tomato",
+    "tractor",
+    "train",
+    "tree",
+    "turtle"
+  ],
+  "th": [
+    "thimble",
+    "thorn",
+    "three",
+    "throne",
+    "thumb"
+  ],
+  "u": [
+    "umbrella",
+    "umpire",
+    "underwear",
+    "unidentified_object",
+    "upset",
+    "urchin"
+  ],
+  "ur": [
+    "nurse",
+    "turnip",
+    "turtle",
+    "urchin",
+    "urn"
+  ],
+  "v": [
+    "vacuum",
+    "van",
+    "vase",
+    "vegetables",
+    "vest",
+    "village",
+    "violin",
+    "volcano",
+    "vulture"
+  ],
+  "w": [
+    "wagon",
+    "watch",
+    "watermelon",
+    "web",
+    "whale",
+    "wind",
+    "wizard",
+    "wolf",
+    "wolverine",
+    "worm"
+  ],
+  "x": [
+    "x-ray",
+    "xylophone"
+  ],
+  "y": [
+    "yak",
+    "yeti",
+    "yogurt",
+    "yolk",
+    "yoyo"
+  ],
+  "z": [
+    "zebra",
+    "zeppelin",
+    "zigzag",
+    "zip",
+    "zipline",
+    "zoo",
+    "zoom"
+  ]
+}

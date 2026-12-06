@@ -1,0 +1,6 @@
+/bee_letters/
+/node_modules/
+/dist/
+/output/
+.DS_Store
+/.playwright-cli/

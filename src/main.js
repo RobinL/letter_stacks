@@ -1,0 +1,476 @@
+import './style.css';
+import { createAudio } from './audio.js';
+import { BLOCK_HEIGHT, STEP, WORLD_WIDTH, createTowerPhysics } from './physics.js';
+import { createRoundSource } from './rounds.js';
+
+const byId = (id) => document.getElementById(id);
+const game = byId('game');
+const stage = byId('stage');
+const world = byId('stack-world');
+const blocks = byId('stack-blocks');
+const tray = byId('tray');
+const choices = byId('choices');
+const hint = byId('hint');
+const grapheme = byId('grapheme');
+const livesDisplay = byId('lives');
+const placement = byId('placement-area');
+const dropDock = byId('drop-dock');
+const dropButton = byId('drop-button');
+const soundToggle = byId('sound-toggle');
+const status = byId('status');
+const coarsePointer = matchMedia('(pointer: coarse)');
+const motion = matchMedia('(prefers-reduced-motion: reduce)');
+const assetRoot = import.meta.env.BASE_URL;
+const asset = (path) => assetRoot + path;
+const illustration = ({ sound, word }) => asset(`pictures/${sound}/${word}.webp`);
+const spokenName = ({ sound, word }) => asset(`voice/${sound}/${word}.mp3`);
+const LIVES_PER_RUN = 3;
+const BLOCK_ART_HEIGHT = 72;
+const HELD_GAP = 40;
+const TRAY_SPACE = 197;
+const FRAME_WIDTH = WORLD_WIDTH / 0.75;
+const SCENE_HEIGHT = FRAME_WIDTH * 1.5;
+const PATIO_DEPTH = SCENE_HEIGHT * 0.09;
+const SKY_BOTTOM = SCENE_HEIGHT * 0.8;
+const SCENE_RISE = SCENE_HEIGHT * 0.56;
+const physics = createTowerPhysics();
+
+function readSetting(key) {
+  try {
+    return localStorage.getItem(`letter-stacks-${key}`);
+  } catch {
+    return null;
+  }
+}
+
+function saveSetting(key, value) {
+  try {
+    localStorage.setItem(`letter-stacks-${key}`, value);
+  } catch {
+    // The game still works when storage is disabled.
+  }
+}
+
+const nextRound = createRoundSource();
+let soundEnabled = readSetting('sound') !== 'off';
+let needsSoundTap = false;
+let best = Number(readSetting('best')) || 0;
+let testedTower = false;
+let lives = LIVES_PER_RUN;
+let stack = [];
+let phase = 'choose';
+let round;
+let held;
+let aimPoint;
+let inputMode = coarsePointer.matches ? 'touch' : 'mouse';
+
+const audio = createAudio({
+  onBlocked() {
+    needsSoundTap = true;
+    syncSound();
+  },
+});
+
+function syncSound() {
+  soundToggle.setAttribute('aria-pressed', soundEnabled);
+  soundToggle.classList.toggle('needs-tap', needsSoundTap);
+  soundToggle.title = needsSoundTap ? 'Enable sound' : soundEnabled ? 'Mute sound' : 'Unmute sound';
+  hint.setAttribute('aria-disabled', String(!soundEnabled));
+}
+
+function sayPictures(delay = 0) {
+  if (!soundEnabled || phase !== 'choose') return;
+  needsSoundTap = false;
+  syncSound();
+  audio.play(round.choices.map(spokenName), { delay });
+}
+
+function updateLives() {
+  livesDisplay.setAttribute('aria-label', `${lives} ${lives === 1 ? 'life' : 'lives'} remaining`);
+  Array.from(livesDisplay.children).forEach((heart, index) => {
+    heart.classList.toggle('spent', index >= lives);
+  });
+}
+
+function drawChoices() {
+  choices.replaceChildren(...round.choices.map((item) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'choice';
+    button.setAttribute('aria-label', item.name);
+    const image = new Image();
+    image.src = illustration(item);
+    image.alt = '';
+    image.draggable = false;
+    button.append(image);
+    button.addEventListener('click', (event) => {
+      if (event.pointerType) setInputMode(event.pointerType);
+      choose(item, button, event.detail === 0);
+    });
+    return button;
+  }));
+}
+
+function startRound({ delay = 0, keyboard = false } = {}) {
+  phase = 'choose';
+  round = nextRound();
+  game.dataset.phase = phase;
+  placement.hidden = true;
+  dropDock.inert = true;
+  tray.inert = false;
+  tray.removeAttribute('aria-hidden');
+  hint.style.setProperty('--prompt-width', `${round.width / 108 * 100}px`);
+  hint.setAttribute('aria-label', `Hear the sound for ${round.grapheme}`);
+  grapheme.textContent = round.grapheme;
+  drawChoices();
+  updateView();
+  sayPictures(delay);
+  if (keyboard) hint.focus({ preventScroll: true });
+}
+
+function resetTower(keyboard) {
+  blocks.replaceChildren();
+  physics.clear();
+  held = null;
+  stack = [];
+  testedTower = false;
+  lives = LIVES_PER_RUN;
+  updateLives();
+  status.textContent = 'A new tower. Three lives remaining.';
+  startRound({ keyboard });
+}
+
+function choose(item, button, keyboard) {
+  if (phase !== 'choose') return;
+  audio.stop();
+
+  if (!item.correct) {
+    if (soundEnabled) audio.thud();
+    button.disabled = true;
+    button.classList.add('is-removed');
+    round.choices = round.choices.filter((choice) => choice !== item);
+    lives -= 1;
+    updateLives();
+    status.textContent = livesDisplay.getAttribute('aria-label');
+
+    if (lives === 0) {
+      phase = 'reset';
+      setTimeout(() => resetTower(keyboard), 200);
+      return;
+    }
+
+    if (keyboard) choices.querySelector('.choice:not(:disabled)').focus({ preventScroll: true });
+    sayPictures();
+    return;
+  }
+
+  phase = 'place';
+  game.dataset.phase = phase;
+  tray.inert = true;
+  tray.setAttribute('aria-hidden', 'true');
+  placement.hidden = false;
+  dropDock.hidden = false;
+  dropDock.inert = false;
+  queueBlock(item);
+  updateView();
+  status.textContent = inputMode === 'touch' ? 'Block ready. Drag and press Drop.' : 'Block ready. Aim and click to drop.';
+  if (keyboard) (inputMode === 'touch' ? dropButton : placement).focus({ preventScroll: true });
+}
+
+function queueBlock(item) {
+  aimPoint = undefined;
+  const x = stack.at(-1)?.body.position.x ?? WORLD_WIDTH / 2;
+  const top = stack.reduce((height, block) => Math.max(height, -block.body.bounds.min.y), 0);
+  held = { x, bottom: top + HELD_GAP, width: round.width, item };
+  drawBlock(held, round.grapheme);
+}
+
+function fullStageHeight() {
+  const padding = getComputedStyle(game);
+  return game.clientHeight - parseFloat(padding.paddingTop) - parseFloat(padding.paddingBottom);
+}
+
+function updateView() {
+  const { width } = stage.getBoundingClientRect();
+  const placing = game.dataset.phase === 'place' || game.dataset.phase === 'drop';
+  const height = fullStageHeight() - (placing ? 0 : TRAY_SPACE);
+  const top = stack.at(-1)?.body;
+  let towerHeight = 0;
+  let left = Infinity;
+  let right = -Infinity;
+
+  for (const { body } of stack) {
+    towerHeight = Math.max(towerHeight, -body.bounds.min.y);
+    left = Math.min(left, body.bounds.min.x);
+    right = Math.max(right, body.bounds.max.x);
+  }
+
+  let scale = width / FRAME_WIDTH;
+  let centre = WORLD_WIDTH / 2;
+  if (placing) {
+    scale *= 1.2;
+    centre = top?.position.x ?? centre;
+  } else if (top) {
+    scale = Math.min(
+      scale,
+      (height - 62) / (towerHeight + 12 + PATIO_DEPTH),
+      (width - 32) / (right - left + 18),
+    );
+    centre = (left + right) / 2;
+  }
+
+  // The artwork and blocks share the same origin on the patio.
+  const floor = PATIO_DEPTH * scale;
+  const camera = placing ? Math.max(0, towerHeight * scale - (height * 0.56 - floor)) : 0;
+  stage.style.setProperty('--world-scale', scale);
+  stage.style.setProperty('--shift', `${(WORLD_WIDTH / 2 - centre) * scale}px`);
+  stage.style.setProperty('--floor', `${floor}px`);
+  stage.style.setProperty('--camera', `${camera}px`);
+
+  const standing = stack.length - Number(phase === 'drop');
+  byId('height').textContent = standing;
+  byId('block-label').textContent = standing === 1 ? 'block' : 'blocks';
+  byId('best').textContent = best;
+}
+
+function positionBlock({ element, width }, x, bottom, angle = 0) {
+  element.style.left = `${x + width * 0.032}px`;
+  element.style.bottom = `${bottom}px`;
+  element.style.setProperty('--block-angle', `${angle}rad`);
+}
+
+function drawBlock(block, letter) {
+  const element = document.createElement('div');
+  block.element = element;
+  element.className = 'wood tower-block held-block';
+  element.style.setProperty('--block-width', `${block.width / 0.91}px`);
+  positionBlock(block, block.x, block.bottom);
+  const image = new Image();
+  image.src = illustration(block.item);
+  image.alt = '';
+  image.draggable = false;
+  const mark = document.createElement('span');
+  mark.className = 'held-letter';
+  mark.textContent = letter;
+  element.append(image, mark);
+  blocks.append(element);
+}
+
+function setInputMode(pointerType) {
+  const mode = pointerType === 'mouse' ? 'mouse' : 'touch';
+  if (game.dataset.input === mode) return;
+  inputMode = mode;
+  game.dataset.input = mode;
+  placement.tabIndex = inputMode === 'mouse' ? 0 : -1;
+  placement.setAttribute('aria-hidden', String(inputMode === 'touch'));
+}
+
+function aimAt(point) {
+  if (phase !== 'place') return;
+  aimPoint = point;
+  const bounds = world.getBoundingClientRect();
+  const field = placement.getBoundingClientRect();
+  const scale = bounds.width / WORLD_WIDTH;
+  const halfWidth = held.width / 0.91 * scale / 2;
+  const halfHeight = BLOCK_ART_HEIGHT * scale / 2;
+  const x = Math.max(field.left + halfWidth, Math.min(field.right - halfWidth, point.x));
+  const y = Math.max(field.top + halfHeight, point.y);
+  held.x = (x - bounds.left) / scale;
+  held.bottom = Math.max(0, (bounds.top - y) / scale - BLOCK_ART_HEIGHT / 2);
+  positionBlock(held, held.x, held.bottom);
+}
+
+function watchDrop({ keyboard, speed, onComplete }) {
+  let previous;
+  let elapsed = 0;
+  let remainder = 0;
+  let quietFor = 0;
+  let floorContactAt;
+
+  function finishCollapse() {
+    resetTower(keyboard);
+    onComplete?.();
+  }
+
+  function frame(now) {
+    remainder += Math.min(now - (previous ?? now), 45) * speed;
+    previous = now;
+    while (remainder >= STEP) {
+      physics.step();
+      remainder -= STEP;
+      elapsed += STEP;
+
+      const quiet = stack.every(({ body }) => body.speed < 0.24 && body.angularSpeed < 0.0025);
+      quietFor = quiet ? quietFor + STEP : 0;
+      if (floorContactAt === undefined && stack.some(({ body }, index) => (
+        index > 0 && body.vertices.some(({ y }) => y >= -0.75)
+      ))) floorContactAt = elapsed;
+    }
+
+    for (const block of stack) {
+      const { position, angle } = block.body;
+      positionBlock(block, position.x, -position.y - BLOCK_HEIGHT / 2, angle);
+    }
+
+    if (floorContactAt !== undefined) {
+      if (elapsed - floorContactAt >= 380) {
+        if (motion.matches) finishCollapse();
+        else blocks.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 155 }).finished
+          .then(finishCollapse);
+        return;
+      }
+    } else if (elapsed >= 300 && quietFor >= 132) {
+      if (!testedTower && stack.length > best) {
+        best = stack.length;
+        saveSetting('best', best);
+      }
+      status.textContent = `${stack.length} ${stack.length === 1 ? 'block' : 'blocks'}.`;
+      startRound({ keyboard });
+      onComplete?.();
+      return;
+    }
+
+    requestAnimationFrame(frame);
+  }
+
+  requestAnimationFrame(frame);
+}
+
+function releaseBlock({ keyboard = false, speed = 1, onComplete } = {}) {
+  if (!held) return;
+  if (aimPoint) aimAt(aimPoint);
+  const block = held;
+  block.bottom = physics.clearDropBottom(block.x, block.bottom, block.width);
+  positionBlock(block, block.x, block.bottom);
+  block.body = physics.addBlock(block.x, block.bottom, block.width);
+  block.element.classList.remove('held-block');
+  block.element.querySelector('.held-letter').remove();
+  stack.push(block);
+  held = null;
+  if (phase === 'place') game.dataset.phase = 'drop';
+  phase = 'drop';
+  placement.hidden = true;
+  dropDock.inert = true;
+  watchDrop({ keyboard, speed, onComplete });
+}
+
+function dropBlock(event) {
+  if (phase === 'place') releaseBlock({ keyboard: event.detail === 0 });
+}
+
+placement.addEventListener('pointerdown', (event) => {
+  if (!event.isPrimary || event.button !== 0) return;
+  setInputMode(event.pointerType);
+  if (inputMode === 'touch') placement.setPointerCapture(event.pointerId);
+  aimAt({ x: event.clientX, y: event.clientY });
+});
+placement.addEventListener('pointermove', (event) => {
+  if (event.isPrimary && (event.pointerType === 'mouse' || placement.hasPointerCapture(event.pointerId))) {
+    setInputMode(event.pointerType);
+    aimAt({ x: event.clientX, y: event.clientY });
+  }
+});
+placement.addEventListener('click', (event) => {
+  if (inputMode !== 'mouse' || (event.pointerType && event.pointerType !== 'mouse')) return;
+  if (event.detail !== 0) aimPoint = { x: event.clientX, y: event.clientY };
+  dropBlock(event);
+});
+world.addEventListener('transitionend', (event) => {
+  if (event.target === world && aimPoint) aimAt(aimPoint);
+});
+dropButton.addEventListener('click', dropBlock);
+const arrowSteps = { ArrowLeft: [-12, 0], ArrowRight: [12, 0], ArrowUp: [0, -12], ArrowDown: [0, 12] };
+stage.addEventListener('keydown', (event) => {
+  const step = arrowSteps[event.key];
+  if (phase !== 'place' || !step || (event.target !== placement && event.target !== dropButton)) return;
+  event.preventDefault();
+  const bounds = world.getBoundingClientRect();
+  const scale = bounds.width / WORLD_WIDTH;
+  aimAt({
+    x: bounds.left + held.x * scale + step[0],
+    y: bounds.top - (held.bottom + BLOCK_ART_HEIGHT / 2) * scale + step[1],
+  });
+});
+coarsePointer.addEventListener('change', (event) => setInputMode(event.matches ? 'touch' : 'mouse'));
+hint.addEventListener('click', () => {
+  if (!soundEnabled || phase !== 'choose') return;
+  needsSoundTap = false;
+  syncSound();
+  audio.play([asset(`voice/sounds/${round.sound}.mp3`)]);
+});
+soundToggle.addEventListener('click', () => {
+  soundEnabled = needsSoundTap || !soundEnabled;
+  needsSoundTap = false;
+  saveSetting('sound', soundEnabled ? 'on' : 'off');
+  syncSound();
+  if (soundEnabled) sayPictures();
+  else audio.stop();
+});
+if (import.meta.env.DEV) {
+  const testButton = document.createElement('button');
+  testButton.type = 'button';
+  testButton.className = 'sound-toggle test-drop';
+  testButton.textContent = '+1';
+  testButton.setAttribute('aria-label', 'Test drop');
+  testButton.title = 'Test drop';
+  soundToggle.before(testButton);
+
+  let testDropping = false;
+  let queued = false;
+  let leanDirection = 1;
+
+  // Give the small offsets time to accumulate as the tower reaches the planets.
+  const planetsHeight = SKY_BOTTOM + 2 * SCENE_RISE + SCENE_HEIGHT * 0.55 - PATIO_DEPTH;
+  const leanStart = Math.round(planetsHeight / BLOCK_HEIGHT) - 11;
+
+  function testDrop() {
+    if (testDropping) {
+      queued = true;
+      return;
+    }
+    if (phase !== 'choose' && phase !== 'place') return;
+    if (stack.length === 0) leanDirection = Math.random() < 0.5 ? -1 : 1;
+    if (phase === 'choose') queueBlock(round.choices.find((item) => item.correct));
+    audio.stop();
+    testedTower = true;
+    aimPoint = undefined;
+
+    const top = stack.at(-1)?.body;
+    const offset = (Math.random() - 0.5) * 3;
+    const lean = stack.length >= leanStart ? leanDirection * 6 : 0;
+    held.x = (top?.position.x ?? WORLD_WIDTH / 2) + offset + lean;
+    held.bottom = stack.reduce((height, block) => Math.max(height, -block.body.bounds.min.y), 0) + 25;
+    positionBlock(held, held.x, held.bottom);
+
+    testDropping = true;
+    releaseBlock({
+      speed: 3,
+      onComplete() {
+        testDropping = false;
+        if (!queued) return;
+        queued = false;
+        testDrop();
+      },
+    });
+  }
+
+  testButton.addEventListener('click', testDrop);
+}
+
+new ResizeObserver(() => {
+  if (phase !== 'reset') updateView();
+}).observe(game);
+
+stage.style.setProperty('--art-width', `${FRAME_WIDTH}px`);
+stage.style.setProperty('--scene-height', `${SCENE_HEIGHT}px`);
+stage.style.setProperty('--patio-depth', `${PATIO_DEPTH}px`);
+stage.style.setProperty('--sky-bottom', `${SKY_BOTTOM}px`);
+stage.style.setProperty('--scene-rise', `${SCENE_RISE}px`);
+
+setInputMode(inputMode);
+updateLives();
+syncSound();
+startRound({ delay: 180 });
+// Apply the starting frame before enabling the camera transition.
+world.getBoundingClientRect();
+game.dataset.cameraReady = 'true';

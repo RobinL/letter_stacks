@@ -1,10 +1,13 @@
 import './style.css';
 import { createAudio } from './audio.js';
-import { BLOCK_HEIGHT, STEP, WORLD_WIDTH, createTowerPhysics } from './physics.js';
-import { createRoundSource } from './rounds.js';
+import { drawGrapheme, paintBlockLetter } from './handwriting.js';
+import { BASE_DEPTH, BASE_WIDTH, BLOCK_HEIGHT, PATIO_LEVEL, STEP, WORLD_WIDTH, balanceStress, createTowerPhysics } from './physics.js';
+import { letters, patterns } from './phonics.js';
+import { createRoundSource, pictureMatches } from './rounds.js';
 
 const byId = (id) => document.getElementById(id);
 const game = byId('game');
+const frame = byId('game-frame');
 const stage = byId('stage');
 const world = byId('stack-world');
 const blocks = byId('stack-blocks');
@@ -12,24 +15,31 @@ const tray = byId('tray');
 const choices = byId('choices');
 const prompt = byId('prompt-block');
 const grapheme = byId('grapheme');
-const glyphMetrics = document.createElement('canvas').getContext('2d');
-const livesDisplay = byId('lives');
+const instructions = byId('tray-instructions');
 const placement = byId('placement-area');
 const dropDock = byId('drop-dock');
 const dropButton = byId('drop-button');
+const dropInstruction = byId('drop-instruction');
 const soundToggle = byId('sound-toggle');
 const status = byId('status');
+const soundPicker = byId('sound-picker');
+const startButton = byId('start-button');
+const restartPanel = byId('restart-panel');
+const restartButton = byId('restart-button');
+const changeLettersButton = byId('change-letters-button');
+const settingsDialog = byId('settings-dialog');
+const letterDisplayOptions = byId('settings-form').elements.namedItem('letter-display');
 const coarsePointer = matchMedia('(pointer: coarse)');
-const motion = matchMedia('(prefers-reduced-motion: reduce)');
 const assetRoot = import.meta.env.BASE_URL;
 const asset = (path) => assetRoot + path;
 const illustration = ({ sound, word }) => asset(`pictures/${sound}/${word}.webp`);
 const spokenName = ({ sound, word }) => asset(`voice/${sound}/${word}.mp3`);
 const spokenSound = (sound) => asset(`voice/sounds/${sound}.mp3`);
-const LIVES_PER_RUN = 3;
+const feedbackSound = (sound) => asset(`voice/effects/${sound}.mp3`);
+const LETTER_DISPLAYS = ['animated', 'lowercase', 'uppercase'];
+const WRONG_FEEDBACK_MS = 280;
 const BLOCK_ART_HEIGHT = 72;
 const HELD_GAP = 40;
-const TRAY_SPACE = 234;
 const FRAME_WIDTH = WORLD_WIDTH / 0.75;
 const SCENE_HEIGHT = FRAME_WIDTH * 1.5;
 const ART_ASPECT = 1.5;
@@ -54,18 +64,22 @@ function saveSetting(key, value) {
   }
 }
 
-const nextRound = createRoundSource();
 let soundEnabled = readSetting('sound') !== 'off';
+const savedLetterDisplay = readSetting('letter-display');
+let letterDisplay = LETTER_DISPLAYS.includes(savedLetterDisplay) ? savedLetterDisplay : 'animated';
 let needsSoundTap = false;
 let matchPlaying = false;
 let best = Number(readSetting('best')) || 0;
 let testedTower = false;
-let lives = LIVES_PER_RUN;
 let stack = [];
-let phase = 'choose';
+let phase = 'setup';
+let showInstructions = true;
+let firstPlacement = true;
 let round;
+let nextRound;
 let held;
 let aimPoint;
+let fallView;
 let inputMode = coarsePointer.matches ? 'touch' : 'mouse';
 
 const audio = createAudio({
@@ -90,11 +104,11 @@ function stopSpeech() {
   audio.stop();
 }
 
-function sayPictures(delay = 0) {
+function sayPictures() {
   if (!soundEnabled || phase !== 'choose' || matchPlaying) return;
   needsSoundTap = false;
   syncSound();
-  audio.play(round.choices.map(spokenName), { delay });
+  audio.play(round.choices.map(spokenName));
 }
 
 function sayMatch(item) {
@@ -102,30 +116,11 @@ function sayMatch(item) {
   needsSoundTap = false;
   syncSound();
   matchPlaying = true;
-  audio.play([spokenSound(round.sound), spokenName(item)], {
+  audio.play([feedbackSound('ding'), spokenSound(round.sound), spokenName(item)], {
     onComplete() {
       matchPlaying = false;
       sayPictures();
     },
-  });
-}
-
-function centrePrompt() {
-  const { fontFamily, fontSize, fontWeight } = getComputedStyle(grapheme);
-  glyphMetrics.font = `${fontWeight} ${fontSize} ${fontFamily}`;
-  glyphMetrics.textAlign = 'center';
-  const { actualBoundingBoxLeft, actualBoundingBoxRight, actualBoundingBoxAscent, actualBoundingBoxDescent,
-    fontBoundingBoxAscent, fontBoundingBoxDescent } = glyphMetrics.measureText(grapheme.textContent);
-  const x = (actualBoundingBoxLeft - actualBoundingBoxRight) / 2;
-  const baseline = (fontBoundingBoxAscent - fontBoundingBoxDescent) / 2;
-  const y = (actualBoundingBoxAscent - actualBoundingBoxDescent) / 2 - baseline;
-  grapheme.style.translate = `${x || 0}px ${y || 0}px`;
-}
-
-function updateLives() {
-  livesDisplay.setAttribute('aria-label', `${lives} ${lives === 1 ? 'life' : 'lives'} remaining`);
-  Array.from(livesDisplay.children).forEach((heart, index) => {
-    heart.classList.toggle('spent', index >= lives);
   });
 }
 
@@ -170,58 +165,94 @@ function drawChoices() {
   syncSound();
 }
 
-function startRound({ delay = 0, keyboard = false, announce = true } = {}) {
+function showPromptLetter() {
+  const text = letterDisplay === 'uppercase' ? round.grapheme.toUpperCase() : round.grapheme;
+  prompt.setAttribute('aria-label', `Grapheme ${text}`);
+  grapheme.classList.toggle('grapheme-fixed', letterDisplay !== 'animated');
+  if (letterDisplay === 'animated') {
+    drawGrapheme(grapheme, text);
+  } else {
+    grapheme.style.setProperty('--grapheme-length', text.length);
+    grapheme.textContent = text;
+  }
+}
+
+function startRound({ keyboard = false } = {}) {
   phase = 'choose';
+  fallView = undefined;
   round = nextRound();
   game.dataset.phase = phase;
   placement.hidden = true;
   dropDock.inert = true;
   tray.inert = false;
   tray.removeAttribute('aria-hidden');
-  prompt.style.setProperty('--prompt-width', `${round.width / 108 * 100}px`);
-  prompt.setAttribute('aria-label', `Grapheme ${round.grapheme}`);
-  grapheme.textContent = round.grapheme;
-  centrePrompt();
+  instructions.hidden = !showInstructions;
+  prompt.style.setProperty('--prompt-width', `${round.width / 108 * 125}px`);
+  showPromptLetter();
   drawChoices();
+  updateSway();
   updateView();
-  if (announce) sayPictures(delay);
+  sayPictures();
   if (keyboard) prompt.focus({ preventScroll: true });
 }
 
-function resetTower(keyboard, announce = true) {
+function clearTower() {
+  restartPanel.hidden = true;
+  blocks.removeAttribute('data-sway');
   blocks.replaceChildren();
   physics.clear();
   held = null;
   stack = [];
+  fallView = undefined;
   testedTower = false;
-  lives = LIVES_PER_RUN;
-  updateLives();
-  status.textContent = 'A new tower. Three lives remaining.';
-  startRound({ keyboard, announce });
+}
+
+function resetTower(keyboard) {
+  clearTower();
+  status.textContent = 'A new tower is ready.';
+  startRound({ keyboard });
+}
+
+function chooseDifferentLetters() {
+  clearTower();
+  phase = 'setup';
+  game.dataset.phase = phase;
+  showInstructions = true;
+  firstPlacement = true;
+  status.textContent = '';
+  updateView();
+  soundPicker.showModal();
+}
+
+function updateSway() {
+  const stress = balanceStress(stack.map(({ body }) => body));
+  if (stress < 0.68) return;
+
+  const strength = (stress - 0.68) / 0.32;
+  for (const { body, element } of stack) {
+    const distance = Math.min(7, Math.max(0, -body.position.y) * (0.004 + strength * 0.012));
+    element.style.setProperty('--sway-distance', `${distance.toFixed(2)}px`);
+  }
+  blocks.setAttribute('data-sway', '');
 }
 
 function choose(item, card, keyboard) {
   if (phase !== 'choose') return;
   stopSpeech();
 
-  if (!item.correct) {
+  if (!pictureMatches(round.sound, item)) {
     card.inert = true;
-    card.classList.add('is-removed');
+    card.dataset.feedback = 'wrong';
+    if (soundEnabled) audio.play([feedbackSound('beep')]);
     round.choices = round.choices.filter((choice) => choice !== item);
-    lives -= 1;
-    updateLives();
-    status.textContent = livesDisplay.getAttribute('aria-label');
-
-    if (lives === 0) {
-      phase = 'reset';
-      setTimeout(() => resetTower(keyboard, false), 200);
-      return;
-    }
-
+    status.textContent = 'Try another picture.';
+    setTimeout(() => card.classList.add('is-removed'), WRONG_FEEDBACK_MS);
     if (keyboard) choices.querySelector('.choice-card:not([inert]) .choice').focus({ preventScroll: true });
     return;
   }
 
+  showInstructions = false;
+  card.dataset.feedback = 'correct';
   phase = 'place';
   game.dataset.phase = phase;
   tray.inert = true;
@@ -229,6 +260,8 @@ function choose(item, card, keyboard) {
   placement.hidden = false;
   dropDock.hidden = false;
   dropDock.inert = false;
+  dropInstruction.hidden = !firstPlacement;
+  firstPlacement = false;
   queueBlock(item);
   sayMatch(item);
   updateView();
@@ -244,16 +277,7 @@ function queueBlock(item) {
   drawBlock(held, round.grapheme);
 }
 
-function fullStageHeight() {
-  const padding = getComputedStyle(game);
-  return game.clientHeight - parseFloat(padding.paddingTop) - parseFloat(padding.paddingBottom);
-}
-
-function updateView() {
-  const { width } = stage.getBoundingClientRect();
-  const placing = game.dataset.phase === 'place' || game.dataset.phase === 'drop';
-  const height = fullStageHeight() - (placing ? 0 : TRAY_SPACE);
-  const top = stack.at(-1)?.body;
+function towerBounds() {
   let towerHeight = 0;
   let left = Infinity;
   let right = -Infinity;
@@ -263,12 +287,43 @@ function updateView() {
     left = Math.min(left, body.bounds.min.x);
     right = Math.max(right, body.bounds.max.x);
   }
+  return { towerHeight, left, right };
+}
+
+function setWorldScale(scale) {
+  stage.style.setProperty('--world-scale', scale);
+  stage.style.setProperty('--floor', `${PATIO_DEPTH * scale}px`);
+}
+
+function followTowerHeight(towerHeight) {
+  const scale = Math.min(fallView.maxScale, fallView.visibleHeight / (towerHeight + 12 + PATIO_DEPTH));
+  if (Math.abs(scale - fallView.scale) < scale * 0.008 && scale !== fallView.maxScale) return;
+  if (scale === fallView.scale) return;
+  fallView.scale = scale;
+  setWorldScale(scale);
+}
+
+function updateView() {
+  const { width, height: frameHeight } = frame.getBoundingClientRect();
+  const trayHeight = tray.getBoundingClientRect().height;
+  frame.style.setProperty('--tray-height', `${trayHeight}px`);
+  const placing = phase === 'place';
+  const collapsing = phase === 'collapse' || phase === 'restart';
+  const trackingHeight = game.dataset.phase === 'drop' || collapsing;
+  const height = frameHeight - (game.dataset.phase === 'choose' ? trayHeight : 0);
+  const top = stack.at(-1)?.body;
+  const { towerHeight, left, right } = towerBounds();
 
   let scale = width / FRAME_WIDTH;
   let centre = WORLD_WIDTH / 2;
   if (placing) {
     scale *= 1.2;
     centre = top?.position.x ?? centre;
+  } else if (trackingHeight) {
+    // Sideways debris can leave the frame. Follow the highest brick and keep the base centred.
+    const visibleHeight = height - 62;
+    fallView = { maxScale: scale, visibleHeight, scale: Math.min(scale, visibleHeight / (towerHeight + 12 + PATIO_DEPTH)) };
+    scale = fallView.scale;
   } else if (top) {
     scale = Math.min(
       scale,
@@ -281,40 +336,69 @@ function updateView() {
   // The artwork and blocks share the same origin on the patio.
   const floor = PATIO_DEPTH * scale;
   const camera = placing ? Math.max(0, towerHeight * scale - (height * 0.56 - floor)) : 0;
-  stage.style.setProperty('--world-scale', scale);
+  setWorldScale(scale);
   stage.style.setProperty('--shift', `${(WORLD_WIDTH / 2 - centre) * scale}px`);
-  stage.style.setProperty('--floor', `${floor}px`);
   stage.style.setProperty('--camera', `${camera}px`);
 
-  const standing = stack.length - Number(phase === 'drop');
+  const standing = stack.length - Number(phase === 'drop' || collapsing);
   byId('height').textContent = standing;
   byId('block-label').textContent = standing === 1 ? 'block' : 'blocks';
   byId('best').textContent = best;
 }
 
-function positionBlock({ element, width }, x, bottom, angle = 0) {
-  element.style.left = `${x + width * 0.032}px`;
-  element.style.bottom = `${bottom}px`;
-  element.style.setProperty('--block-angle', `${angle}rad`);
+function positionBlock(block, x, bottom, angle = 0) {
+  const pose = `translate(${(x + block.width * 0.032).toFixed(1)}px, ${(-bottom).toFixed(1)}px) translateX(-50%) rotate(${angle.toFixed(3)}rad)`;
+  if (block.pose === pose) return;
+  block.pose = pose;
+  block.element.style.transform = pose;
 }
 
 function drawBlock(block, letter) {
   const element = document.createElement('div');
   block.element = element;
   element.className = 'wood tower-block held-block';
-  element.style.setProperty('--block-width', `${block.width / 0.91}px`);
+  const width = block.width / 0.91;
+  element.style.setProperty('--block-width', `${width}px`);
   positionBlock(block, block.x, block.bottom);
-  const image = new Image();
-  image.src = illustration(block.item);
-  image.alt = '';
-  image.draggable = false;
-  const mark = document.createElement('span');
-  mark.className = 'block-letter';
-  mark.textContent = letter;
-  mark.style.fontSize = `${[0, 26, 20, 16][letter.length]}px`;
-  const face = document.createElement('div');
+
+  // Flatten the markings once so falling blocks only need a transform update.
+  const face = document.createElement('canvas');
   face.className = 'block-face';
-  face.append(mark, image);
+  face.width = Math.ceil(width * 2);
+  face.height = BLOCK_ART_HEIGHT * 2;
+  const context = face.getContext('2d');
+  context.scale(face.width / width, 2);
+  const left = width * 0.05;
+  const top = BLOCK_ART_HEIGHT * 0.17;
+  const faceWidth = width * 0.84;
+  const faceHeight = BLOCK_ART_HEIGHT * 0.77;
+  const letterWidth = faceWidth * 0.38;
+
+  context.save();
+  context.translate(left + faceWidth / 2, top + faceHeight / 2);
+  context.scale(faceWidth / 2, faceHeight / 2);
+  const glow = context.createRadialGradient(0, 0, 0, 0, 0, 1);
+  glow.addColorStop(0, '#fff9e1cc');
+  glow.addColorStop(0.6, '#fff4d366');
+  glow.addColorStop(1, '#fff4d300');
+  context.fillStyle = glow;
+  context.fillRect(-1, -1, 2, 2);
+  context.restore();
+  paintBlockLetter(context, letter, left, top, letterWidth, faceHeight);
+
+  const picture = new Image();
+  picture.addEventListener('load', () => {
+    if (!element.isConnected) return;
+    const pictureWidth = faceWidth - letterWidth;
+    const scale = Math.min(pictureWidth / picture.naturalWidth, faceHeight / picture.naturalHeight);
+    const drawnWidth = picture.naturalWidth * scale;
+    const drawnHeight = picture.naturalHeight * scale;
+    context.drawImage(
+      picture, left + letterWidth + (pictureWidth - drawnWidth) / 2,
+      top + (faceHeight - drawnHeight) / 2, drawnWidth, drawnHeight,
+    );
+  }, { once: true });
+  picture.src = illustration(block.item);
   element.append(face);
   blocks.append(element);
 }
@@ -326,6 +410,9 @@ function setInputMode(pointerType) {
   game.dataset.input = mode;
   placement.tabIndex = inputMode === 'mouse' ? 0 : -1;
   placement.setAttribute('aria-hidden', String(inputMode === 'touch'));
+  dropInstruction.textContent = inputMode === 'touch'
+    ? "Move to position and then click 'Drop'"
+    : 'Click to drop';
 }
 
 function aimAt(point) {
@@ -348,38 +435,50 @@ function watchDrop({ keyboard, speed, onComplete }) {
   let elapsed = 0;
   let remainder = 0;
   let quietFor = 0;
-  let floorContactAt;
+  let fellAt;
 
   function finishCollapse() {
-    resetTower(keyboard);
+    phase = 'restart';
+    game.dataset.phase = phase;
+    restartPanel.hidden = false;
+    status.textContent = 'The tower fell. Start again or choose different letters.';
+    restartButton.focus({ preventScroll: true });
     onComplete?.();
   }
 
   function frame(now) {
-    remainder += Math.min(now - (previous ?? now), 45) * speed;
+    remainder += Math.min(now - (previous ?? now), 45) * (fellAt === undefined ? speed : 1);
     previous = now;
     while (remainder >= STEP) {
       physics.step();
       remainder -= STEP;
       elapsed += STEP;
 
-      const quiet = stack.every(({ body }) => body.speed < 0.24 && body.angularSpeed < 0.0025);
+      const quiet = stack.every(({ body }) => (body.speed < 0.24 && body.angularSpeed < 0.0025) ||
+        (fellAt !== undefined && body.bounds.min.y > PATIO_LEVEL + BLOCK_HEIGHT));
       quietFor = quiet ? quietFor + STEP : 0;
-      if (floorContactAt === undefined && stack.some(({ body }, index) => (
-        index > 0 && body.vertices.some(({ y }) => y >= -0.75)
-      ))) floorContactAt = elapsed;
+      if (fellAt === undefined && stack.some(({ body }) => body.position.y > BASE_DEPTH ||
+        body.bounds.max.y >= PATIO_LEVEL - 1)) {
+        fellAt = elapsed;
+        phase = 'collapse';
+        game.dataset.phase = phase;
+        stopSpeech();
+        if (!fallView) updateView();
+      }
     }
 
+    let towerHeight = 0;
     for (const block of stack) {
-      const { position, angle } = block.body;
+      const { position, angle, bounds } = block.body;
       positionBlock(block, position.x, -position.y - BLOCK_HEIGHT / 2, angle);
+      towerHeight = Math.max(towerHeight, -bounds.min.y);
     }
+    if (fallView) followTowerHeight(towerHeight);
 
-    if (floorContactAt !== undefined) {
-      if (elapsed - floorContactAt >= 380) {
-        if (motion.matches) finishCollapse();
-        else blocks.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 155 }).finished
-          .then(finishCollapse);
+    if (fellAt !== undefined) {
+      const collapseTime = elapsed - fellAt;
+      if ((collapseTime >= 1600 && quietFor >= 350) || collapseTime >= 6000) {
+        finishCollapse();
         return;
       }
     } else if (elapsed >= 300 && quietFor >= 132) {
@@ -401,6 +500,7 @@ function watchDrop({ keyboard, speed, onComplete }) {
 
 function releaseBlock({ keyboard = false, speed = 1, onComplete } = {}) {
   if (!held) return;
+  blocks.removeAttribute('data-sway');
   if (aimPoint) aimAt(aimPoint);
   const block = held;
   block.bottom = physics.clearDropBottom(block.x, block.bottom, block.width);
@@ -413,6 +513,7 @@ function releaseBlock({ keyboard = false, speed = 1, onComplete } = {}) {
   phase = 'drop';
   placement.hidden = true;
   dropDock.inert = true;
+  if (game.dataset.phase === 'drop') updateView();
   watchDrop({ keyboard, speed, onComplete });
 }
 
@@ -486,7 +587,10 @@ if (import.meta.env.DEV) {
     }
     if (phase !== 'choose' && phase !== 'place') return;
     if (stack.length === 0) leanDirection = Math.random() < 0.5 ? -1 : 1;
-    if (phase === 'choose') queueBlock(round.choices.find((item) => item.correct));
+    if (phase === 'choose') {
+      showInstructions = false;
+      queueBlock(round.choices.find((item) => pictureMatches(round.sound, item)));
+    }
     stopSpeech();
     testedTower = true;
     aimPoint = undefined;
@@ -513,21 +617,75 @@ if (import.meta.env.DEV) {
   testButton.addEventListener('click', testDrop);
 }
 
-new ResizeObserver(() => {
-  centrePrompt();
-  if (phase !== 'reset') updateView();
-}).observe(game);
+const resizeView = new ResizeObserver(() => {
+  updateView();
+});
+resizeView.observe(frame);
+resizeView.observe(tray);
 
+stage.style.setProperty('--base-width', `${BASE_WIDTH}px`);
+stage.style.setProperty('--base-depth', `${BASE_DEPTH}px`);
 stage.style.setProperty('--art-width', `${SCENE_HEIGHT * ART_ASPECT}px`);
-stage.style.setProperty('--scene-height', `${SCENE_HEIGHT}px`);
 stage.style.setProperty('--patio-depth', `${PATIO_DEPTH}px`);
-stage.style.setProperty('--sky-bottom', `${SKY_BOTTOM}px`);
-stage.style.setProperty('--scene-rise', `${SCENE_RISE}px`);
 
 setInputMode(inputMode);
-updateLives();
 syncSound();
-startRound({ delay: 180 });
+updateView();
 // Apply the starting frame before enabling the camera transition.
 world.getBoundingClientRect();
 game.dataset.cameraReady = 'true';
+
+const soundOptions = new Map();
+function addSoundOptions(container, sounds) {
+  for (const sound of sounds) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = sound;
+    button.setAttribute('aria-pressed', 'false');
+    button.addEventListener('click', () => {
+      button.setAttribute('aria-pressed', String(button.getAttribute('aria-pressed') !== 'true'));
+      startButton.disabled = !selectedSounds().length;
+    });
+    container.append(button);
+    soundOptions.set(sound, button);
+  }
+}
+
+function selectedSounds() {
+  return [...soundOptions.keys()].filter((sound) => soundOptions.get(sound).getAttribute('aria-pressed') === 'true');
+}
+
+function selectSounds(sounds) {
+  for (const [sound, button] of soundOptions) button.setAttribute('aria-pressed', String(sounds.includes(sound)));
+  startButton.disabled = !sounds.length;
+}
+
+addSoundOptions(byId('letter-options'), letters);
+addSoundOptions(byId('pattern-options'), patterns);
+selectSounds(letters);
+byId('select-all').addEventListener('click', () => selectSounds([...letters, ...patterns]));
+byId('select-none').addEventListener('click', () => selectSounds([]));
+byId('select-letters').addEventListener('click', () => selectSounds(letters));
+byId('practice-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  const sounds = selectedSounds();
+  if (!sounds.length) return;
+  nextRound = createRoundSource(sounds);
+  soundPicker.close();
+  startRound({ keyboard: true });
+});
+soundPicker.addEventListener('cancel', (event) => event.preventDefault());
+soundPicker.showModal();
+restartButton.addEventListener('click', (event) => resetTower(event.detail === 0));
+changeLettersButton.addEventListener('click', chooseDifferentLetters);
+byId('settings-button').addEventListener('click', () => {
+  letterDisplayOptions.value = letterDisplay;
+  settingsDialog.showModal();
+});
+settingsDialog.addEventListener('close', () => {
+  const selected = letterDisplayOptions.value;
+  if (!LETTER_DISPLAYS.includes(selected) || selected === letterDisplay) return;
+  letterDisplay = selected;
+  saveSetting('letter-display', selected);
+  if (phase === 'choose') showPromptLetter();
+});

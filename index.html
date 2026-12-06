@@ -6,58 +6,98 @@
     <meta name="theme-color" content="#f8f3e6">
     <meta name="description" content="A watercolour phonics game. Match sounds to pictures and build a tower from the garden to the stars.">
     <title>Letter Stacks</title>
-    <link rel="icon" href="./art/icon.png" type="image/png">
+    <link rel="icon" href="./art/icon.png" type="image/png" sizes="96x96">
+    <link rel="preload" href="./fonts/andika-latin.woff2" as="font" type="font/woff2" crossorigin>
   </head>
   <body>
-    <main class="game" id="game" data-phase="choose">
-      <section class="stage" id="stage" aria-label="Tower garden">
-        <div class="stage-hud">
-          <div class="stage-pill lives" id="lives" role="img" aria-label="3 lives remaining">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.3 4.5 13a4.8 4.8 0 0 1 7.5-6 4.8 4.8 0 0 1 7.5 6Z"/></svg>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.3 4.5 13a4.8 4.8 0 0 1 7.5-6 4.8 4.8 0 0 1 7.5 6Z"/></svg>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.3 4.5 13a4.8 4.8 0 0 1 7.5-6 4.8 4.8 0 0 1 7.5 6Z"/></svg>
-          </div>
-          <div class="hud-right">
-            <div class="stage-pill scores">
-              <span><strong id="height">0</strong> <span id="block-label">blocks</span></span>
-              <span class="score-best">Best <strong id="best">0</strong></span>
+    <main class="game" id="game" data-phase="setup">
+      <div class="game-frame" id="game-frame">
+        <section class="stage" id="stage" aria-label="Tower garden">
+          <div class="stage-hud">
+            <div class="hud-right">
+              <div class="stage-pill scores">
+                <span><strong id="height">0</strong> <span id="block-label">blocks</span></span>
+                <span class="score-best">Best <strong id="best">0</strong></span>
+              </div>
+              <button class="sound-toggle" id="sound-toggle" type="button" aria-label="Sound" aria-pressed="true">
+                <span class="sound-icon" aria-hidden="true"></span>
+              </button>
+              <button class="sound-toggle" id="settings-button" type="button" aria-label="Settings" aria-haspopup="dialog">
+                <svg class="settings-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+                  <path d="M4 6h6m4 0h6M4 12h11m4 0h1M4 18h1m4 0h11"/>
+                  <circle cx="12" cy="6" r="2"/><circle cx="17" cy="12" r="2"/><circle cx="7" cy="18" r="2"/>
+                </svg>
+              </button>
             </div>
-            <button class="sound-toggle" id="sound-toggle" type="button" aria-label="Sound" aria-pressed="true">
-              <span class="sound-icon" aria-hidden="true"></span>
+          </div>
+          <div class="stack-view" aria-hidden="true">
+            <div class="stack-world" id="stack-world">
+              <div class="scenery" aria-hidden="true">
+                <img src="./art/scenery-atlas.webp" alt="" width="1536" height="3564" draggable="false">
+              </div>
+              <div class="wood stack-base"></div>
+              <div class="stack-blocks" id="stack-blocks"></div>
+            </div>
+          </div>
+          <button class="placement-area" id="placement-area" type="button" aria-label="Drop block" aria-describedby="drop-help" hidden></button>
+          <div class="drop-dock" id="drop-dock" inert hidden>
+            <span class="drop-instruction" id="drop-instruction" hidden></span>
+            <button class="drop-button" id="drop-button" type="button" aria-describedby="drop-help">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-4-4 4 4 4-4M6 20h12"/></svg>
+              Drop
             </button>
           </div>
-        </div>
-        <div class="stack-view" aria-hidden="true">
-          <div class="stack-world" id="stack-world">
-            <div class="scenery" aria-hidden="true">
-              <div class="scene galaxies"></div>
-              <div class="scene planets"></div>
-              <div class="scene moon"></div>
-              <div class="scene sky"></div>
-              <div class="scene garden"></div>
+          <div class="restart-panel" id="restart-panel" hidden>
+            <p>The tower fell.</p>
+            <div class="restart-actions">
+              <button class="primary-action" id="restart-button" type="button">Start again</button>
+              <button class="primary-action secondary-action" id="change-letters-button" type="button">Choose different letters</button>
             </div>
-            <div class="stack-blocks" id="stack-blocks"></div>
           </div>
-        </div>
-        <button class="placement-area" id="placement-area" type="button" aria-label="Drop block" aria-describedby="drop-help" hidden></button>
-        <div class="drop-dock" id="drop-dock" inert hidden>
-          <span class="drop-instruction" aria-hidden="true">Click to drop</span>
-          <button class="drop-button" id="drop-button" type="button" aria-describedby="drop-help">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-4-4 4 4 4-4M6 20h12"/></svg>
-            Drop
-          </button>
-        </div>
-      </section>
+        </section>
 
-      <section class="tray" id="tray" aria-label="Phonics prompt">
-        <div class="wood prompt-block" id="prompt-block" role="img" tabindex="-1">
-          <span class="prompt-face" aria-hidden="true"><span class="grapheme" id="grapheme"></span></span>
-        </div>
-        <div class="choices" id="choices" aria-label="Choose a picture"></div>
-      </section>
+        <section class="tray" id="tray" aria-label="Phonics prompt" inert aria-hidden="true">
+          <p class="tray-instructions" id="tray-instructions">Click on the picture corresponding to letter to earn bricks. Then build the highest stack you can on the fixed base.</p>
+          <div class="wood prompt-block" id="prompt-block" role="img" tabindex="-1">
+            <span class="prompt-face" aria-hidden="true"><span class="grapheme" id="grapheme"></span></span>
+          </div>
+          <div class="choices" id="choices" aria-label="Choose a picture"></div>
+        </section>
+      </div>
       <p class="sr-only" id="drop-help">Use the arrow keys to aim, then press Enter or Space to release the block.</p>
       <p class="sr-only" id="status" aria-live="polite"></p>
     </main>
+    <dialog class="sound-picker" id="sound-picker" aria-labelledby="sound-picker-title">
+      <form id="practice-form" method="dialog">
+        <h1 id="sound-picker-title">Choose your sounds</h1>
+        <div class="sound-presets">
+          <button type="button" id="select-all">Select all</button>
+          <button type="button" id="select-none">Select none</button>
+          <button type="button" id="select-letters">Select letters only</button>
+        </div>
+        <fieldset>
+          <legend>Letters</legend>
+          <div class="sound-options" id="letter-options"></div>
+        </fieldset>
+        <fieldset>
+          <legend>Sound patterns</legend>
+          <div class="sound-options" id="pattern-options"></div>
+        </fieldset>
+        <button class="primary-action" id="start-button" type="submit" disabled>Start</button>
+      </form>
+    </dialog>
+    <dialog class="settings-dialog" id="settings-dialog" aria-labelledby="settings-title">
+      <form method="dialog" id="settings-form">
+        <h2 id="settings-title">Settings</h2>
+        <fieldset>
+          <legend>Prompt letters</legend>
+          <label><input type="radio" name="letter-display" value="animated" checked> Animated handwriting</label>
+          <label><input type="radio" name="letter-display" value="lowercase"> Fixed lowercase</label>
+          <label><input type="radio" name="letter-display" value="uppercase"> Fixed uppercase</label>
+        </fieldset>
+        <button class="primary-action" type="submit">Done</button>
+      </form>
+    </dialog>
     <script type="module" src="./src/main.js"></script>
   </body>
 </html>

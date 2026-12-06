@@ -2,6 +2,8 @@
 
 A portrait phonics game that takes a wooden tower from a garden patio through the sky, moon and stars, planets, and galaxies.
 
+[Play Letter Stacks](https://robinlinacre.com/letter_stacks/). GitHub Pages publishes the Vite build on pushes to `main`.
+
 ## Run locally
 
 ```sh

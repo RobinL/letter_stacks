@@ -44,8 +44,6 @@ const FRAME_WIDTH = WORLD_WIDTH / 0.75;
 const SCENE_HEIGHT = FRAME_WIDTH * 1.5;
 const ART_ASPECT = 1.5;
 const PATIO_DEPTH = SCENE_HEIGHT * 0.09;
-const SKY_BOTTOM = SCENE_HEIGHT * 0.8;
-const SCENE_RISE = SCENE_HEIGHT * 0.56;
 const physics = createTowerPhysics();
 
 function readSetting(key) {
@@ -70,7 +68,6 @@ let letterDisplay = LETTER_DISPLAYS.includes(savedLetterDisplay) ? savedLetterDi
 let needsSoundTap = false;
 let matchPlaying = false;
 let best = Number(readSetting('best')) || 0;
-let testedTower = false;
 let stack = [];
 let phase = 'setup';
 let showInstructions = true;
@@ -204,7 +201,6 @@ function clearTower() {
   held = null;
   stack = [];
   fallView = undefined;
-  testedTower = false;
 }
 
 function resetTower(keyboard) {
@@ -430,7 +426,7 @@ function aimAt(point) {
   positionBlock(held, held.x, held.bottom);
 }
 
-function watchDrop({ keyboard, speed, onComplete }) {
+function watchDrop(keyboard) {
   let previous;
   let elapsed = 0;
   let remainder = 0;
@@ -443,11 +439,10 @@ function watchDrop({ keyboard, speed, onComplete }) {
     restartPanel.hidden = false;
     status.textContent = 'The tower fell. Start again or choose different letters.';
     restartButton.focus({ preventScroll: true });
-    onComplete?.();
   }
 
   function frame(now) {
-    remainder += Math.min(now - (previous ?? now), 45) * (fellAt === undefined ? speed : 1);
+    remainder += Math.min(now - (previous ?? now), 45);
     previous = now;
     while (remainder >= STEP) {
       physics.step();
@@ -463,7 +458,6 @@ function watchDrop({ keyboard, speed, onComplete }) {
         phase = 'collapse';
         game.dataset.phase = phase;
         stopSpeech();
-        if (!fallView) updateView();
       }
     }
 
@@ -482,13 +476,12 @@ function watchDrop({ keyboard, speed, onComplete }) {
         return;
       }
     } else if (elapsed >= 300 && quietFor >= 132) {
-      if (!testedTower && stack.length > best) {
+      if (stack.length > best) {
         best = stack.length;
         saveSetting('best', best);
       }
       status.textContent = `${stack.length} ${stack.length === 1 ? 'block' : 'blocks'}.`;
       startRound({ keyboard });
-      onComplete?.();
       return;
     }
 
@@ -498,7 +491,7 @@ function watchDrop({ keyboard, speed, onComplete }) {
   requestAnimationFrame(frame);
 }
 
-function releaseBlock({ keyboard = false, speed = 1, onComplete } = {}) {
+function releaseBlock(keyboard) {
   if (!held) return;
   blocks.removeAttribute('data-sway');
   if (aimPoint) aimAt(aimPoint);
@@ -509,16 +502,16 @@ function releaseBlock({ keyboard = false, speed = 1, onComplete } = {}) {
   block.element.classList.remove('held-block');
   stack.push(block);
   held = null;
-  if (phase === 'place') game.dataset.phase = 'drop';
   phase = 'drop';
+  game.dataset.phase = phase;
   placement.hidden = true;
   dropDock.inert = true;
-  if (game.dataset.phase === 'drop') updateView();
-  watchDrop({ keyboard, speed, onComplete });
+  updateView();
+  watchDrop(keyboard);
 }
 
 function dropBlock(event) {
-  if (phase === 'place') releaseBlock({ keyboard: event.detail === 0 });
+  if (phase === 'place') releaseBlock(event.detail === 0);
 }
 
 placement.addEventListener('pointerdown', (event) => {
@@ -563,60 +556,6 @@ soundToggle.addEventListener('click', () => {
   if (soundEnabled) sayPictures();
   else stopSpeech();
 });
-if (import.meta.env.DEV) {
-  const testButton = document.createElement('button');
-  testButton.type = 'button';
-  testButton.className = 'sound-toggle test-drop';
-  testButton.textContent = '+1';
-  testButton.setAttribute('aria-label', 'Test drop');
-  testButton.title = 'Test drop';
-  soundToggle.before(testButton);
-
-  let testDropping = false;
-  let queued = false;
-  let leanDirection = 1;
-
-  // Give the small offsets time to accumulate as the tower reaches the planets.
-  const planetsHeight = SKY_BOTTOM + 2 * SCENE_RISE + SCENE_HEIGHT * 0.55 - PATIO_DEPTH;
-  const leanStart = Math.round(planetsHeight / BLOCK_HEIGHT) - 11;
-
-  function testDrop() {
-    if (testDropping) {
-      queued = true;
-      return;
-    }
-    if (phase !== 'choose' && phase !== 'place') return;
-    if (stack.length === 0) leanDirection = Math.random() < 0.5 ? -1 : 1;
-    if (phase === 'choose') {
-      showInstructions = false;
-      queueBlock(round.choices.find((item) => pictureMatches(round.sound, item)));
-    }
-    stopSpeech();
-    testedTower = true;
-    aimPoint = undefined;
-
-    const top = stack.at(-1)?.body;
-    const offset = (Math.random() - 0.5) * 3;
-    const lean = stack.length >= leanStart ? leanDirection * 6 : 0;
-    held.x = (top?.position.x ?? WORLD_WIDTH / 2) + offset + lean;
-    held.bottom = stack.reduce((height, block) => Math.max(height, -block.body.bounds.min.y), 0) + 25;
-    positionBlock(held, held.x, held.bottom);
-
-    testDropping = true;
-    releaseBlock({
-      speed: 3,
-      onComplete() {
-        testDropping = false;
-        if (!queued) return;
-        queued = false;
-        testDrop();
-      },
-    });
-  }
-
-  testButton.addEventListener('click', testDrop);
-}
-
 const resizeView = new ResizeObserver(() => {
   updateView();
 });

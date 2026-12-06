@@ -180,14 +180,6 @@ button:disabled { cursor: default; }
 }
 
 .stage-hud .sound-toggle { pointer-events: auto; }
-.test-drop {
-  background: #fff1cd;
-  color: #785521;
-  border-color: #c5aa74;
-  font-size: 0.82rem;
-  font-weight: 750;
-}
-.test-drop:hover { background: #f7e4b0; }
 
 .scores { gap: 9px; font-variant-numeric: tabular-nums; }
 .score-best { padding-left: 9px; border-left: 1px solid #87886e51; color: #606647; }

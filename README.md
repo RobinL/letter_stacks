@@ -11,7 +11,7 @@ npm run dev
 
 `npm run build` creates a static site in `dist/`. The app ships with 298 matched illustrations and recordings and 41 grapheme recordings from Bee Letters.
 
-Tap a picture at any time, or tap the grapheme for its sound. If the browser blocks first-load narration, tap the highlighted speaker. Each wrong answer removes that picture and costs one of the three lives for the tower. The whole tower is visible during each question. A correct answer reveals the next block and zooms in on the top for placement. Move the mouse anywhere in the scene and click to drop. On a touchscreen, drag the block to aim and tap **Drop** when ready. With a keyboard, use all four arrow keys to aim and Enter or Space to release. Matter.js simulates gravity, friction and collisions between the wooden blocks.
+Tap a picture at any time to answer, or use the speaker below it to hear its name. A correct match plays the grapheme sound followed by the picture name. If the browser blocks first-load narration, tap the highlighted speaker. Each wrong answer quietly removes that picture and costs one of the three lives for the tower. The whole tower is visible during each question. A correct answer reveals the next block and zooms in on the top for placement. Move the mouse anywhere in the scene and click to drop. On a touchscreen, drag the block to aim and tap **Drop** when ready. With a keyboard, use all four arrow keys to aim and Enter or Space to release. Matter.js simulates gravity, friction and collisions between the wooden blocks.
 
 ## Generated artwork
 

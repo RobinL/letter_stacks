@@ -10,8 +10,9 @@ const world = byId('stack-world');
 const blocks = byId('stack-blocks');
 const tray = byId('tray');
 const choices = byId('choices');
-const hint = byId('hint');
+const prompt = byId('prompt-block');
 const grapheme = byId('grapheme');
+const glyphMetrics = document.createElement('canvas').getContext('2d');
 const livesDisplay = byId('lives');
 const placement = byId('placement-area');
 const dropDock = byId('drop-dock');
@@ -24,10 +25,11 @@ const assetRoot = import.meta.env.BASE_URL;
 const asset = (path) => assetRoot + path;
 const illustration = ({ sound, word }) => asset(`pictures/${sound}/${word}.webp`);
 const spokenName = ({ sound, word }) => asset(`voice/${sound}/${word}.mp3`);
+const spokenSound = (sound) => asset(`voice/sounds/${sound}.mp3`);
 const LIVES_PER_RUN = 3;
 const BLOCK_ART_HEIGHT = 72;
 const HELD_GAP = 40;
-const TRAY_SPACE = 197;
+const TRAY_SPACE = 234;
 const FRAME_WIDTH = WORLD_WIDTH / 0.75;
 const SCENE_HEIGHT = FRAME_WIDTH * 1.5;
 const ART_ASPECT = 1.5;
@@ -55,6 +57,7 @@ function saveSetting(key, value) {
 const nextRound = createRoundSource();
 let soundEnabled = readSetting('sound') !== 'off';
 let needsSoundTap = false;
+let matchPlaying = false;
 let best = Number(readSetting('best')) || 0;
 let testedTower = false;
 let lives = LIVES_PER_RUN;
@@ -67,6 +70,7 @@ let inputMode = coarsePointer.matches ? 'touch' : 'mouse';
 
 const audio = createAudio({
   onBlocked() {
+    matchPlaying = false;
     needsSoundTap = true;
     syncSound();
   },
@@ -76,14 +80,46 @@ function syncSound() {
   soundToggle.setAttribute('aria-pressed', soundEnabled);
   soundToggle.classList.toggle('needs-tap', needsSoundTap);
   soundToggle.title = needsSoundTap ? 'Enable sound' : soundEnabled ? 'Mute sound' : 'Unmute sound';
-  hint.setAttribute('aria-disabled', String(!soundEnabled));
+  for (const button of choices.querySelectorAll('.picture-sound')) {
+    button.disabled = !soundEnabled;
+  }
+}
+
+function stopSpeech() {
+  matchPlaying = false;
+  audio.stop();
 }
 
 function sayPictures(delay = 0) {
-  if (!soundEnabled || phase !== 'choose') return;
+  if (!soundEnabled || phase !== 'choose' || matchPlaying) return;
   needsSoundTap = false;
   syncSound();
   audio.play(round.choices.map(spokenName), { delay });
+}
+
+function sayMatch(item) {
+  if (!soundEnabled) return;
+  needsSoundTap = false;
+  syncSound();
+  matchPlaying = true;
+  audio.play([spokenSound(round.sound), spokenName(item)], {
+    onComplete() {
+      matchPlaying = false;
+      sayPictures();
+    },
+  });
+}
+
+function centrePrompt() {
+  const { fontFamily, fontSize, fontWeight } = getComputedStyle(grapheme);
+  glyphMetrics.font = `${fontWeight} ${fontSize} ${fontFamily}`;
+  glyphMetrics.textAlign = 'center';
+  const { actualBoundingBoxLeft, actualBoundingBoxRight, actualBoundingBoxAscent, actualBoundingBoxDescent,
+    fontBoundingBoxAscent, fontBoundingBoxDescent } = glyphMetrics.measureText(grapheme.textContent);
+  const x = (actualBoundingBoxLeft - actualBoundingBoxRight) / 2;
+  const baseline = (fontBoundingBoxAscent - fontBoundingBoxDescent) / 2;
+  const y = (actualBoundingBoxAscent - actualBoundingBoxDescent) / 2 - baseline;
+  grapheme.style.translate = `${x || 0}px ${y || 0}px`;
 }
 
 function updateLives() {
@@ -95,6 +131,9 @@ function updateLives() {
 
 function drawChoices() {
   choices.replaceChildren(...round.choices.map((item) => {
+    const card = document.createElement('div');
+    card.className = 'choice-card';
+
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'choice';
@@ -106,13 +145,32 @@ function drawChoices() {
     button.append(image);
     button.addEventListener('click', (event) => {
       if (event.pointerType) setInputMode(event.pointerType);
-      choose(item, button, event.detail === 0);
+      choose(item, card, event.detail === 0);
     });
-    return button;
+
+    const speaker = document.createElement('button');
+    speaker.type = 'button';
+    speaker.className = 'picture-sound';
+    speaker.setAttribute('aria-label', `Hear ${item.name}`);
+    const icon = document.createElement('span');
+    icon.className = 'sound-icon';
+    icon.setAttribute('aria-hidden', 'true');
+    speaker.append(icon);
+    speaker.addEventListener('click', () => {
+      if (!soundEnabled || phase !== 'choose') return;
+      stopSpeech();
+      needsSoundTap = false;
+      syncSound();
+      audio.play([spokenName(item)]);
+    });
+
+    card.append(button, speaker);
+    return card;
   }));
+  syncSound();
 }
 
-function startRound({ delay = 0, keyboard = false } = {}) {
+function startRound({ delay = 0, keyboard = false, announce = true } = {}) {
   phase = 'choose';
   round = nextRound();
   game.dataset.phase = phase;
@@ -120,16 +178,17 @@ function startRound({ delay = 0, keyboard = false } = {}) {
   dropDock.inert = true;
   tray.inert = false;
   tray.removeAttribute('aria-hidden');
-  hint.style.setProperty('--prompt-width', `${round.width / 108 * 100}px`);
-  hint.setAttribute('aria-label', `Hear the sound for ${round.grapheme}`);
+  prompt.style.setProperty('--prompt-width', `${round.width / 108 * 100}px`);
+  prompt.setAttribute('aria-label', `Grapheme ${round.grapheme}`);
   grapheme.textContent = round.grapheme;
+  centrePrompt();
   drawChoices();
   updateView();
-  sayPictures(delay);
-  if (keyboard) hint.focus({ preventScroll: true });
+  if (announce) sayPictures(delay);
+  if (keyboard) prompt.focus({ preventScroll: true });
 }
 
-function resetTower(keyboard) {
+function resetTower(keyboard, announce = true) {
   blocks.replaceChildren();
   physics.clear();
   held = null;
@@ -138,17 +197,16 @@ function resetTower(keyboard) {
   lives = LIVES_PER_RUN;
   updateLives();
   status.textContent = 'A new tower. Three lives remaining.';
-  startRound({ keyboard });
+  startRound({ keyboard, announce });
 }
 
-function choose(item, button, keyboard) {
+function choose(item, card, keyboard) {
   if (phase !== 'choose') return;
-  audio.stop();
+  stopSpeech();
 
   if (!item.correct) {
-    if (soundEnabled) audio.thud();
-    button.disabled = true;
-    button.classList.add('is-removed');
+    card.inert = true;
+    card.classList.add('is-removed');
     round.choices = round.choices.filter((choice) => choice !== item);
     lives -= 1;
     updateLives();
@@ -156,12 +214,11 @@ function choose(item, button, keyboard) {
 
     if (lives === 0) {
       phase = 'reset';
-      setTimeout(() => resetTower(keyboard), 200);
+      setTimeout(() => resetTower(keyboard, false), 200);
       return;
     }
 
-    if (keyboard) choices.querySelector('.choice:not(:disabled)').focus({ preventScroll: true });
-    sayPictures();
+    if (keyboard) choices.querySelector('.choice-card:not([inert]) .choice').focus({ preventScroll: true });
     return;
   }
 
@@ -173,6 +230,7 @@ function choose(item, button, keyboard) {
   dropDock.hidden = false;
   dropDock.inert = false;
   queueBlock(item);
+  sayMatch(item);
   updateView();
   status.textContent = inputMode === 'touch' ? 'Block ready. Drag and press Drop.' : 'Block ready. Aim and click to drop.';
   if (keyboard) (inputMode === 'touch' ? dropButton : placement).focus({ preventScroll: true });
@@ -251,9 +309,13 @@ function drawBlock(block, letter) {
   image.alt = '';
   image.draggable = false;
   const mark = document.createElement('span');
-  mark.className = 'held-letter';
+  mark.className = 'block-letter';
   mark.textContent = letter;
-  element.append(image, mark);
+  mark.style.fontSize = `${[0, 26, 20, 16][letter.length]}px`;
+  const face = document.createElement('div');
+  face.className = 'block-face';
+  face.append(mark, image);
+  element.append(face);
   blocks.append(element);
 }
 
@@ -345,7 +407,6 @@ function releaseBlock({ keyboard = false, speed = 1, onComplete } = {}) {
   positionBlock(block, block.x, block.bottom);
   block.body = physics.addBlock(block.x, block.bottom, block.width);
   block.element.classList.remove('held-block');
-  block.element.querySelector('.held-letter').remove();
   stack.push(block);
   held = null;
   if (phase === 'place') game.dataset.phase = 'drop';
@@ -393,19 +454,13 @@ stage.addEventListener('keydown', (event) => {
   });
 });
 coarsePointer.addEventListener('change', (event) => setInputMode(event.matches ? 'touch' : 'mouse'));
-hint.addEventListener('click', () => {
-  if (!soundEnabled || phase !== 'choose') return;
-  needsSoundTap = false;
-  syncSound();
-  audio.play([asset(`voice/sounds/${round.sound}.mp3`)]);
-});
 soundToggle.addEventListener('click', () => {
   soundEnabled = needsSoundTap || !soundEnabled;
   needsSoundTap = false;
   saveSetting('sound', soundEnabled ? 'on' : 'off');
   syncSound();
   if (soundEnabled) sayPictures();
-  else audio.stop();
+  else stopSpeech();
 });
 if (import.meta.env.DEV) {
   const testButton = document.createElement('button');
@@ -432,7 +487,7 @@ if (import.meta.env.DEV) {
     if (phase !== 'choose' && phase !== 'place') return;
     if (stack.length === 0) leanDirection = Math.random() < 0.5 ? -1 : 1;
     if (phase === 'choose') queueBlock(round.choices.find((item) => item.correct));
-    audio.stop();
+    stopSpeech();
     testedTower = true;
     aimPoint = undefined;
 
@@ -459,6 +514,7 @@ if (import.meta.env.DEV) {
 }
 
 new ResizeObserver(() => {
+  centrePrompt();
   if (phase !== 'reset') updateView();
 }).observe(game);
 

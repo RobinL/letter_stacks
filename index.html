@@ -50,10 +50,9 @@
       </section>
 
       <section class="tray" id="tray" aria-label="Phonics prompt">
-        <button class="wood sound-block" id="hint" type="button">
-          <span class="grapheme" id="grapheme" aria-hidden="true"></span>
-          <span class="hint-icon sound-icon" aria-hidden="true"></span>
-        </button>
+        <div class="wood prompt-block" id="prompt-block" role="img" tabindex="-1">
+          <span class="prompt-face" aria-hidden="true"><span class="grapheme" id="grapheme"></span></span>
+        </div>
         <div class="choices" id="choices" aria-label="Choose a picture"></div>
       </section>
       <p class="sr-only" id="drop-help">Use the arrow keys to aim, then press Enter or Space to release the block.</p>

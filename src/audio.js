@@ -2,7 +2,6 @@ export function createAudio({ onBlocked }) {
   const player = new Audio();
   let generation = 0;
   let gap;
-  let context;
 
   function stop() {
     generation += 1;
@@ -12,7 +11,7 @@ export function createAudio({ onBlocked }) {
     player.pause();
   }
 
-  function play(tracks, { delay = 0 } = {}) {
+  function play(tracks, { delay = 0, onComplete } = {}) {
     stop();
     const current = generation;
     let index = 0;
@@ -21,6 +20,7 @@ export function createAudio({ onBlocked }) {
       if (current !== generation) return;
       if (index === tracks.length) {
         stop();
+        onComplete?.();
         return;
       }
       player.src = tracks[index];
@@ -45,24 +45,5 @@ export function createAudio({ onBlocked }) {
     else next();
   }
 
-  function thud() {
-    const AudioContext = window.AudioContext ?? window.webkitAudioContext;
-    if (!AudioContext) return;
-    context ??= new AudioContext();
-    context.resume().then(() => {
-      const time = context.currentTime;
-      const tone = context.createOscillator();
-      const level = context.createGain();
-      tone.frequency.setValueAtTime(94, time);
-      tone.frequency.exponentialRampToValueAtTime(62, time + 0.09);
-      level.gain.setValueAtTime(0.0001, time);
-      level.gain.exponentialRampToValueAtTime(0.047, time + 0.012);
-      level.gain.exponentialRampToValueAtTime(0.0001, time + 0.105);
-      tone.connect(level).connect(context.destination);
-      tone.start(time);
-      tone.stop(time + 0.12);
-    }).catch(() => {});
-  }
-
-  return { play, stop, thud };
+  return { play, stop };
 }

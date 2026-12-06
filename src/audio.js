@@ -11,7 +11,7 @@ export function createAudio({ onBlocked }) {
     player.pause();
   }
 
-  function play(tracks, { delay = 0, onComplete } = {}) {
+  function play(tracks) {
     stop();
     const current = generation;
     let index = 0;
@@ -20,7 +20,6 @@ export function createAudio({ onBlocked }) {
       if (current !== generation) return;
       if (index === tracks.length) {
         stop();
-        onComplete?.();
         return;
       }
       player.src = tracks[index];
@@ -41,8 +40,7 @@ export function createAudio({ onBlocked }) {
       });
     }
 
-    if (delay) gap = setTimeout(next, delay);
-    else next();
+    next();
   }
 
   return { play, stop };

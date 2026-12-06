@@ -66,7 +66,6 @@ let soundEnabled = readSetting('sound') !== 'off';
 const savedLetterDisplay = readSetting('letter-display');
 let letterDisplay = LETTER_DISPLAYS.includes(savedLetterDisplay) ? savedLetterDisplay : 'animated';
 let needsSoundTap = false;
-let matchPlaying = false;
 let best = Number(readSetting('best')) || 0;
 let stack = [];
 let phase = 'setup';
@@ -81,7 +80,6 @@ let inputMode = coarsePointer.matches ? 'touch' : 'mouse';
 
 const audio = createAudio({
   onBlocked() {
-    matchPlaying = false;
     needsSoundTap = true;
     syncSound();
   },
@@ -90,35 +88,17 @@ const audio = createAudio({
 function syncSound() {
   soundToggle.setAttribute('aria-pressed', soundEnabled);
   soundToggle.classList.toggle('needs-tap', needsSoundTap);
-  soundToggle.title = needsSoundTap ? 'Enable sound' : soundEnabled ? 'Mute sound' : 'Unmute sound';
+  soundToggle.title = needsSoundTap ? "Use a picture's speaker to enable sound" : soundEnabled ? 'Mute sound' : 'Unmute sound';
   for (const button of choices.querySelectorAll('.picture-sound')) {
     button.disabled = !soundEnabled;
   }
 }
 
-function stopSpeech() {
-  matchPlaying = false;
-  audio.stop();
-}
-
-function sayPictures() {
-  if (!soundEnabled || phase !== 'choose' || matchPlaying) return;
-  needsSoundTap = false;
-  syncSound();
-  audio.play(round.choices.map(spokenName));
-}
-
-function sayMatch(item) {
+function playSound(tracks) {
   if (!soundEnabled) return;
   needsSoundTap = false;
   syncSound();
-  matchPlaying = true;
-  audio.play([feedbackSound('ding'), spokenSound(round.sound), spokenName(item)], {
-    onComplete() {
-      matchPlaying = false;
-      sayPictures();
-    },
-  });
+  audio.play(tracks);
 }
 
 function drawChoices() {
@@ -135,6 +115,17 @@ function drawChoices() {
     image.alt = '';
     image.draggable = false;
     button.append(image);
+    const hearPicture = () => {
+      if (phase === 'choose' && !card.inert) playSound([spokenName(item)]);
+    };
+    let heardOnHover = false;
+    // A layout change can trigger pointerenter beneath a stationary mouse.
+    button.addEventListener('pointermove', (event) => {
+      if (event.pointerType !== 'mouse' || event.buttons || heardOnHover || !soundEnabled) return;
+      heardOnHover = true;
+      hearPicture();
+    });
+    button.addEventListener('pointerleave', () => { heardOnHover = false; });
     button.addEventListener('click', (event) => {
       if (event.pointerType) setInputMode(event.pointerType);
       choose(item, card, event.detail === 0);
@@ -148,13 +139,7 @@ function drawChoices() {
     icon.className = 'sound-icon';
     icon.setAttribute('aria-hidden', 'true');
     speaker.append(icon);
-    speaker.addEventListener('click', () => {
-      if (!soundEnabled || phase !== 'choose') return;
-      stopSpeech();
-      needsSoundTap = false;
-      syncSound();
-      audio.play([spokenName(item)]);
-    });
+    speaker.addEventListener('click', hearPicture);
 
     card.append(button, speaker);
     return card;
@@ -189,7 +174,6 @@ function startRound({ keyboard = false } = {}) {
   drawChoices();
   updateSway();
   updateView();
-  sayPictures();
   if (keyboard) prompt.focus({ preventScroll: true });
 }
 
@@ -234,12 +218,11 @@ function updateSway() {
 
 function choose(item, card, keyboard) {
   if (phase !== 'choose') return;
-  stopSpeech();
 
   if (!pictureMatches(round.sound, item)) {
     card.inert = true;
     card.dataset.feedback = 'wrong';
-    if (soundEnabled) audio.play([feedbackSound('beep')]);
+    playSound([feedbackSound('beep')]);
     round.choices = round.choices.filter((choice) => choice !== item);
     status.textContent = 'Try another picture.';
     setTimeout(() => card.classList.add('is-removed'), WRONG_FEEDBACK_MS);
@@ -259,7 +242,7 @@ function choose(item, card, keyboard) {
   dropInstruction.hidden = !firstPlacement;
   firstPlacement = false;
   queueBlock(item);
-  sayMatch(item);
+  playSound([feedbackSound('ding'), spokenSound(round.sound), spokenName(item)]);
   updateView();
   status.textContent = inputMode === 'touch' ? 'Block ready. Drag and press Drop.' : 'Block ready. Aim and click to drop.';
   if (keyboard) (inputMode === 'touch' ? dropButton : placement).focus({ preventScroll: true });
@@ -457,7 +440,7 @@ function watchDrop(keyboard) {
         fellAt = elapsed;
         phase = 'collapse';
         game.dataset.phase = phase;
-        stopSpeech();
+        audio.stop();
       }
     }
 
@@ -553,8 +536,7 @@ soundToggle.addEventListener('click', () => {
   needsSoundTap = false;
   saveSetting('sound', soundEnabled ? 'on' : 'off');
   syncSound();
-  if (soundEnabled) sayPictures();
-  else stopSpeech();
+  if (!soundEnabled) audio.stop();
 });
 const resizeView = new ResizeObserver(() => {
   updateView();
